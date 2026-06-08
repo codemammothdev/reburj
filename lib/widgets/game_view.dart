@@ -1,4 +1,5 @@
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/game_space.dart';
@@ -49,6 +50,31 @@ class _GameViewState extends State<GameView>
     super.dispose();
   }
 
+  // Tracks whether the spacebar is currently held so key auto-repeat doesn't
+  // fire a stream of touch-downs; a held space is one press, like a held click.
+  bool _spaceHeld = false;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    // The spacebar mirrors a center click/release: down and up are reported at
+    // the same point, so the level reads no horizontal swipe and performs a
+    // straight hop/charge rather than a directional one.
+    if (event is KeyDownEvent) {
+      if (!_spaceHeld) {
+        _spaceHeld = true;
+        widget.level.onTouchDown(0, 0);
+      }
+    } else if (event is KeyUpEvent) {
+      if (_spaceHeld) {
+        _spaceHeld = false;
+        widget.level.onTouchUp(0, 0);
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
   Offset _toGame(Offset local) {
     final scale = GameSpace.scaleFor(_size);
     final viewW = GameSpace.width * scale;
@@ -65,23 +91,27 @@ class _GameViewState extends State<GameView>
     return LayoutBuilder(
       builder: (context, constraints) {
         _size = constraints.biggest;
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) {
-            final p = _toGame(e.localPosition);
-            widget.level.onTouchDown(p.dx, p.dy);
-          },
-          onPointerUp: (e) {
-            final p = _toGame(e.localPosition);
-            widget.level.onTouchUp(p.dx, p.dy);
-          },
-          onPointerCancel: (e) {
-            final p = _toGame(e.localPosition);
-            widget.level.onTouchUp(p.dx, p.dy);
-          },
-          child: CustomPaint(
-            painter: LevelPainter(widget.level, _repaint),
-            size: Size.infinite,
+        return Focus(
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (e) {
+              final p = _toGame(e.localPosition);
+              widget.level.onTouchDown(p.dx, p.dy);
+            },
+            onPointerUp: (e) {
+              final p = _toGame(e.localPosition);
+              widget.level.onTouchUp(p.dx, p.dy);
+            },
+            onPointerCancel: (e) {
+              final p = _toGame(e.localPosition);
+              widget.level.onTouchUp(p.dx, p.dy);
+            },
+            child: CustomPaint(
+              painter: LevelPainter(widget.level, _repaint),
+              size: Size.infinite,
+            ),
           ),
         );
       },
