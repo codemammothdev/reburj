@@ -98,11 +98,12 @@ class _LevelSceneState extends ConsumerState<LevelScene> {
               right: 0,
               child: _TitleLabel(key: ValueKey('title$_index'), text: _level.name),
             ),
-            // Pause button: 80x80 touch area at the bottom-left.
+            // Pause button: 80x80 touch area at the top-left (matches the
+            // original LevelScene, which centers the button at Y = HEIGHT - 40).
             if (!_paused)
               Positioned(
                 left: 0,
-                bottom: 0,
+                top: 0,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _pause,
@@ -147,10 +148,16 @@ class _PauseIcon extends StatelessWidget {
       height: 26,
       color: const Color(0x88FFFFFF),
     );
-    return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [bar, const SizedBox(width: 6), bar],
+    // Nestle the icon into the top-left corner of the 80x80 touch area, the way
+    // the original's visible icon sits near the corner of its 80x80 layer.
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [bar, const SizedBox(width: 6), bar],
+        ),
       ),
     );
   }
@@ -327,8 +334,11 @@ class _LoadingOverlayState extends State<_LoadingOverlay>
               child: Stack(
                 children: [
                   Positioned(
-                    left: 0,
-                    top: GameSpace.height * 0.8 - 30,
+                    // Original LoadingScreenProgressBar: left-center anchored at
+                    // game (WIDTH*0.1, HEIGHT*0.8) in Y-up space — i.e. near the
+                    // top of the canvas — growing rightward from the left edge.
+                    left: GameSpace.width * 0.1,
+                    top: GameSpace.height * 0.2 - 30,
                     child: SizedBox(
                       width: GameSpace.width * 0.8 * progress,
                       height: 60,

@@ -34,14 +34,17 @@ class LevelSelect extends ConsumerWidget {
 
     final gridWidth = _columns * _buttonSize + (_columns - 1) * _spacing;
     final leftX = (320 - gridWidth) / 2;
-    const bottomBaseline = 432.0;
+    // The grid fills top-down, left-to-right: level 001 sits top-left and the
+    // last level ends bottom-right (matching the original LevelSelectMenu, which
+    // anchors index 0 near the top of the 80%-height area in its Y-up space).
+    const topBaseline = 70.0;
 
     final buttons = <Widget>[];
     for (var i = 0; i < world.levels.length; i++) {
       final col = i % _columns;
       final row = i ~/ _columns;
       final x = leftX + col * (_buttonSize + _spacing);
-      final top = bottomBaseline - _buttonSize - row * (_buttonSize + _spacing);
+      final top = topBaseline + row * (_buttonSize + _spacing);
       final label = (i + 1).toString().padLeft(3, '0');
       buttons.add(Positioned(
         left: x,
