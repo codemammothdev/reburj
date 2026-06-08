@@ -9,8 +9,7 @@ You are building **Burj**, a 2D one-button physics platformer, as a **macOS desk
 ## Read first (in this order)
 
 1. **`docs/spec.md`** — read it **carefully and completely**. It is the **source of truth** for all behavior: the coordinate system, controls, the cat's states and physics constants, the collision system, every element/hazard, the screens and navigation, the levels and worlds, the (deliberately simple, no-shader) visual style, and the audio event map. Confirm back to me that you understand exactly what to build before writing code.
-2. **`designs/prototype/`** — the exported HTML prototype from Claude Design. Use it as the guide for **visuals and UI/UX** (layout, look, feel). Where the prototype and the spec disagree on *behavior*, the **spec wins**; the prototype guides *appearance*.
-3. The original source is present for reference: **`VeloxEngine/`** (the original ObjC++/OpenGL engine + `VeloxEngine/Mandible/` Squirrel library) and **`burj/`** (the original game, in Squirrel, including `burj/levels/` and `burj/resources/` with the `.wav` files + `sfpixelate.ttf`). Use these to resolve any ambiguity and to port exact values and the 49 levels. **Do not depend on them at runtime** — reimplement natively in Dart/Flutter. **Render the way the game did *before* shaders were added — simple solid-colored shapes (spec §12).** The repo's `burj/resources/shaders/` and the shader-era classes (metaballs, lighting, fruit textures, sky/parallax, trees, grass) are a later, abandoned direction — **ignore them**. Use `git -C burj log` / early file revisions to see the original colored-rectangle rendering if you need to confirm exact look.
+2. The original source is present for reference: **`VeloxEngine/`** (the original ObjC++/OpenGL engine + `VeloxEngine/Mandible/` Squirrel library) and **`burj/`** (the original game, in Squirrel, including `burj/levels/` and `burj/resources/` with the `.wav` files + `sfpixelate.ttf`). Use these to resolve any ambiguity and to port exact values and the 49 levels. **Do not depend on them at runtime** — reimplement natively in Dart/Flutter. **Render the way the game did *before* shaders were added — simple solid-colored shapes (spec §12).** The repo's `burj/resources/shaders/` and the shader-era classes (metaballs, lighting, fruit textures, sky/parallax, trees, grass) are a later, abandoned direction — **ignore them**. Use `git -C burj log` / early file revisions to see the original colored-rectangle rendering if you need to confirm exact look.
 
 ## Stack (verify latest versions on pub.dev before adding)
 
@@ -35,7 +34,7 @@ You are building **Burj**, a 2D one-button physics platformer, as a **macOS desk
 
 ## Process
 
-1. Read `docs/spec.md` and `designs/prototype/`, skim the original `burj/` + `VeloxEngine/Mandible/` for the exact values, then **ask me clarifying questions** until you have a complete, exhaustive understanding. Do not start coding until the picture is unambiguous.
+1. Read `docs/spec.md` and skim the original `burj/` + `VeloxEngine/Mandible/` for the exact values, then **ask me clarifying questions** until you have a complete, exhaustive understanding. Do not start coding until the picture is unambiguous.
 2. Propose a brief build plan (module structure per spec §14.5, and the order you'll implement: coordinate space + loop first, then engine/physics, then rendering, then levels, then UI/audio).
 3. Build the whole game, verifying it runs on macOS (`fvm flutter run -d macos`) and plays faithfully.
 4. Keep it web-build-feasible (don't use macOS-only APIs gratuitously), but macOS is the only required target.
