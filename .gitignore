@@ -1,3 +1,38 @@
-
-# FVM Version Cache
+# FVM
 .fvm/
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+**/doc/api/
+.pub-cache/
+.pub/
+coverage/
+
+# Generated code
+*.g.dart
+*.freezed.dart
+*.tailor.dart
+
+# Secrets / env (never commit)
+.env
+.env.*
+
+# IDE / tooling
+.idea/
+.vscode/
+*.iml
+*.log
+
+# macOS
+.DS_Store
+
+# macOS desktop build (CocoaPods / SwiftPM caches)
+macos/Pods/
+macos/.symlinks/
+macos/Flutter/ephemeral/
+macos/Flutter/GeneratedPluginRegistrant.swift
