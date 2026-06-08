@@ -10,9 +10,9 @@
 
 ### 1.1 What this is
 
-**Burj** is a 2D, one-button physics platformer. The player controls a soft, wobbly, jelly-like **blob cat** that cannot walk. The cat falls under gravity and **sticks** to surfaces it lands on; from a stuck position the player taps, swipes, or holds-and-releases to launch the cat off the surface. The objective of every level is to travel from a **start marker** to a **goal marker** — usually by climbing a vertical tower of blobby terrain — while using cannons, springs, jumpers, water, and a wings power-up, and avoiding deadly terrain, projectiles, and crushing hazards.
+**Burj** is a 2D, one-button physics platformer. The player controls a little **cat** — drawn as a small green square — that cannot walk. The cat falls under gravity and **sticks** to surfaces it lands on; from a stuck position the player taps, swipes, or holds-and-releases to launch the cat off the surface. The objective of every level is to travel from a **start marker** to a **goal marker** — usually by climbing a vertical tower of blocks — while using cannons, springs, jumpers, water, and a wings power-up, and avoiding deadly terrain, projectiles, and crushing hazards.
 
-The word *burj* means "tower." The game's signature feel is the **momentum-based hopping combo** (rapid consecutive hops get progressively faster and higher) layered on top of an organic, "everything is made of fruit" art style achieved with metaball blob rendering.
+The word *burj* means "tower." The game's signature feel is the **momentum-based hopping combo** (rapid consecutive hops get progressively faster and higher). The visuals are deliberately **clean and minimal: everything is drawn with simple, solid-colored shapes** — filled rectangles for the cat and all terrain/hazards, and a couple of filled circles for the start/goal markers, on a solid background color. (This is how the original rendered before a later, abandoned experiment replaced the colored shapes with GLSL shaders; **this rebuild targets the original colored-shape rendering, not the shader version** — see §12.)
 
 This document specifies a **faithful modern rebuild** of burj as a **macOS desktop application built in Flutter**. The explicit, non-negotiable goal stated by Aaron is that the rebuild must **run and play EXACTLY as the original did** — identical coordinate system and on-screen layout, identical touch/pointer mapping, identical physics feel, and identical sound effects. Everything in this spec is oriented toward that fidelity.
 
@@ -73,19 +73,19 @@ The original dispatches a touch to a **priority-ordered set of "touch zones"** (
 
 ### 3.1 The fantasy
 
-You are a blob cat fired up a tower. You can't run or walk — you can only **stick, aim, and launch.** Mastery is about reading surfaces, chaining hops for speed, charging big jumps, aiming cannons, and using wings/water to reach the goal.
+You are a little cat fired up a tower. You can't run or walk — you can only **stick, aim, and launch.** Mastery is about reading surfaces, chaining hops for speed, charging big jumps, aiming cannons, and using wings/water to reach the goal.
 
 ### 3.2 Core gameplay loop (per frame)
 
 The level runs an update loop each frame with a **variable timestep** (real elapsed seconds), with the per-frame delta **capped at 0.25 s** (large frames are subdivided, up to a division factor of 10, so physics stays stable). Each frame:
 
 1. If paused, skip the update.
-2. Update active projectiles (bullets) and animated scenery.
+2. Update active projectiles (bullets) and any moving/animated elements (moving platforms, thwomps, jumpers, skewers, cannon barrels).
 3. Run the **collision detector**: apply gravity to the cat, integrate its motion, and resolve collisions against terrain and interactive elements.
 4. If the cat is **dead**, the loop triggers a respawn (reset to the start marker).
 5. If the cat has fallen **out of the level bounds**, it dies.
 6. If the cat has **reached the goal**, the level ends and the next level loads.
-7. Update the camera (follow the cat with lag) and parallax/scenery offsets.
+7. Update the camera (follow the cat with lag).
 
 ### 3.3 Win / lose / progression
 
@@ -134,7 +134,9 @@ A left/right "directional hop" while the cat is stuck to a **floor or ceiling** 
 
 ## 5. The Player Character (the Cursor / CatBody)
 
-The player entity is internally a small **10 × 10 collision box** (the "cursor") carrying a **20 × 20 visual blob** (the "cat body"). The cat body is purely cosmetic (wobble, squash, stretch) and has no effect on collision. The cat tracks a **facing direction** (+1 right / −1 left) and an **upside-down factor** (+1 normal / −1 when stuck to a ceiling, which flips the direction of its launches).
+The player entity is a **10 × 10 collision box** (the "cursor"). Its visible body is a **10 × 10 solid-colored rectangle** (the "indicator") of the same size, anchored at its **bottom-center** and held inside a small holder layer. The indicator is purely cosmetic (squash/stretch, color, opacity) and has no effect on collision. The cat tracks a **facing direction** (+1 right / −1 left) and an **upside-down factor** (+1 normal / −1 when stuck to a ceiling, which flips the direction of its launches); the holder applies the upside-down factor as a vertical scale so the body flips when hanging from a ceiling.
+
+**Appearance:** a flat green rectangle, color **(0.3, 1.0, 0.3)** normally and **(0.0, 0.8, 1.0)** cyan when wings are active. It is drawn at **half opacity** while ENGULFED in a cannon. There is no texture, outline, gradient, or wobble — just a solid fill that squashes and stretches.
 
 ### 5.1 States
 
@@ -146,6 +148,8 @@ Every frame, gravity/motion is applied based on state:
 - **ENGULFED:** velocity zeroed; the cat is pinned to the cannon's position each frame, drawn at half opacity.
 - **DEAD / REACHED_GOAL:** handled by the level loop (respawn / advance).
 
+**Squash & stretch:** the indicator animates its **vertical scale** on landing, jumping, charging, and bouncing (a brief squash/rebound), returning to neutral. This is a simple scale animation on the rectangle — no mesh deformation.
+
 ### 5.2 Exact tuning constants (reproduce these values)
 
 - Gravity (default): **929.81** points/s².
@@ -156,8 +160,7 @@ Every frame, gravity/motion is applied based on state:
 - Cannon launch power: **600.0**.
 - Wings flap: **+180.0** to vertical velocity per press.
 - Swim: forward stroke **+40** (cap forward **135**), upward stroke **+200** (cap upward **450**).
-- Cat body size **20 × 20**; cursor box **10 × 10**.
-- Cosmetic wobble: max vertex displacement **0.0625**, max wobble factor **1.125**, new wobble target every **0.34–1.36 s**; squash/stretch is volume-preserving (`scaleX = s`, `scaleY = 1/s`).
+- Cursor/collision box and visible indicator size: **10 × 10**.
 
 ### 5.3 The launch math (used by both hop and charged jump)
 
@@ -199,7 +202,7 @@ Collision is a **custom continuous swept-AABB resolver** (the original does **no
 
 ## 7. Elements Catalog (every brick, hazard & interactive)
 
-All `(x, y)` placements below are **centers** (in game space) unless stated as corners. Colors are RGBA in 0..1. The base look of a brick is a metaball blob skin (see §12); the colors listed are the brick's fallback/base tint.
+All `(x, y)` placements below are **centers** (in game space) unless stated as corners. Colors are RGBA in 0..1. Each brick is drawn as a **solid-colored filled rectangle** of its width × height in the color listed (see §12); markers and a few indicators are small filled circles. There are no textures or shaders.
 
 ### 7.1 Brick (standard, solid) — base color (0.25, 0.45, 0.25) muted green
 - **Top:** the cat **sticks** to it (plays `land.wav`), snapping onto the top surface. This is the normal "land and stand."
@@ -220,10 +223,12 @@ All `(x, y)` placements below are **centers** (in game space) unless stated as c
 - On a **top** landing: **spring** upward with strength **+350** added to the reversed vertical velocity (plays `bump.wav`). Never sticks.
 
 ### 7.6 Cannon — 20 × 20, non-solid
+- **Appearance:** a dark-green (0.1, 0.3, 0.1) body with a **rotating barrel indicator** — a yellow (1.0, 1.0, 0.0) rectangle with an orange (1.0, 0.5, 0.0) tip — that points in the current aim direction. All solid fills.
 - On overlap (if not just fired): plays `enter_cannon.wav`, the cat becomes **ENGULFED** (pinned, dimmed to half opacity). If the cannon has both a start and end angle, its barrel **oscillates** between them (ease-in-out) over its `duration`, letting the player time the aim. **Tap to fire** (launch power 600). After firing, the barrel reverts (over ~0.15 s) and re-entry is briefly blocked.
 - Authoring: `addCannon(x, y, startAngle, endAngle = null, duration = 2.0)`.
 
 ### 7.7 Gun — 10 × 10, **deadly** to touch
+- **Appearance:** a yellow (1.0, 1.0, 0.0) body with a small red-orange (1.0, 0.2, 0.0) rectangular aim indicator pointing along its fixed angle. Solid fills.
 - Auto-fires bullets on a loop: `delay(startPause) → shoot → delay(endPause)`. Each shot spawns a bullet at the gun moving at `bulletSpeed` along the gun's fixed angle (default speed **524**). Touching the gun body kills the cat.
 - Authoring: `addGun(x, y, angle, bulletSpeed = 524.0, startPause = 1.0, endPause = 1.0)`.
 
@@ -255,9 +260,11 @@ All `(x, y)` placements below are **centers** (in game space) unless stated as c
 - Authoring: `addWingsPowerup(x, y)`.
 
 ### 7.15 Goal marker — non-solid
+- **Appearance:** a small filled **circle** indicator, near-white green (0.9, 1.0, 0.9), over a dark (0.1, 0.1, 0.1) body.
 - On overlap → the cat reaches the goal (`goal.wav`) → level ends. Drawn above everything.
 
 ### 7.16 Start marker — non-solid
+- **Appearance:** a small filled **circle** indicator, dark green (0.0, 0.3, 0.0), over a dark (0.1, 0.1, 0.1) body.
 - Defines the spawn point. On reset the cat is placed here with velocity cleared, facing +1, upright, wings off.
 
 ### 7.17 Event trigger
@@ -274,7 +281,7 @@ All `(x, y)` placements below are **centers** (in game space) unless stated as c
 ## 8. Physics Zones & Water
 
 - **Physics zone:** while the cat overlaps it, the zone overrides gravity (default 929.81) and may apply quadratic air drag (default 0). Used to vary gravity in regions.
-- **Water zone:** gravity **150** (floaty), quadratic drag **0.01**, swimming enabled. In water, each press strokes the cat **upward (+200, cap 450)** and **forward (+40 in facing direction, cap 135)**; outside water with no wings the cat just sinks. Authoring: `addWater(width, height, x, y)` (center-based).
+- **Water zone:** drawn as a **translucent light-blue filled rectangle** (0.5, 0.8, 1.0, 0.4). Gravity **150** (floaty), quadratic drag **0.01**, swimming enabled. In water, each press strokes the cat **upward (+200, cap 450)** and **forward (+40 in facing direction, cap 135)**; outside water with no wings the cat just sinks. Authoring: `addWater(width, height, x, y)` (center-based).
 
 ---
 
@@ -284,7 +291,6 @@ The camera follows the cat with **lag**, and is implemented by **moving the leve
 
 - Target is clamped so the view never leaves the level bounds: the camera X target is clamped to `[WIDTH/2, levelWidth − WIDTH/2]` (and the axis is locked centered if the level is smaller than the screen on that axis); same for Y.
 - Smoothing per frame: `delta = (target − current) / (LAG_FACTOR × deltaTime)` with **LAG_FACTOR = 358.2**. (Note this makes the follow framerate-dependent in the original; reproduce the formula as-is to match feel.)
-- Parallax/scenery layers offset relative to the camera (see §12.5).
 
 ---
 
@@ -298,7 +304,7 @@ The camera follows the cat with **lag**, and is implemented by **moving the leve
 
 ### 11.1 Boot flow
 
-On launch the game preloads sounds and the pixel font, initializes shaders, builds the level classes, selects the first level, and shows the **Main Menu**. (The original gates a dev level-editor and an "instant restart into the last level" behind debug flags; **neither ships** in this rebuild.) A **TitleScreen** exists in the original but is **off the default boot path** — the game boots directly to the Main Menu. The rebuild does the same; the title screen is out of scope unless listed as future work.
+On launch the game preloads sounds and the pixel font, builds the level classes, selects the first level, and shows the **Main Menu**. (The original gates a dev level-editor and an "instant restart into the last level" behind debug flags; **neither ships** in this rebuild.) A **TitleScreen** exists in the original but is **off the default boot path** — the game boots directly to the Main Menu. The rebuild does the same; the title screen is out of scope unless listed as future work.
 
 ### 11.2 Screen-by-screen
 
@@ -321,10 +327,10 @@ All UI text uses the **SF Pixelate** pixel font (uppercase-only glyph set). Each
 - No loading screen (instant scene swap).
 
 **Level Scene** (gameplay)
-- Builds the level, sets up the camera, parallax, and scenery; shows a **Pause button** at the **bottom-left** (an 80 × 80 touch area with a small semi-transparent white "❚❚" icon). Animates the level's **title label** in from the top, then fades it out (slides down over ~0.5 s, holds, fades over ~2.5 s, removes).
+- Builds the level and sets up the camera; shows a **Pause button** at the **bottom-left** (an 80 × 80 touch area with a small semi-transparent white "❚❚" icon). Animates the level's **title label** in from the top, then fades it out (slides down over ~0.5 s, holds, fades over ~2.5 s, removes). The play area sits on a **solid background color** (the level's background, a near-black dark green (0.0, 0.1, 0.0)); there is no sky, parallax, or scenery.
 - Gameplay touch is forwarded to the level (press → on-touch-down, release/cancel → on-touch-up). See §4.
 - On reaching the goal: destroy the level and load the **next** level (or return to Main Menu after the last). On death: respawn at the start (no screen).
-- Loading screen used when entering: an **orange (1.0,0.75,0.2)** background with a **progress bar** (light-blue (0.5,0.75,1.0), 80% width × 60 tall, anchored left, near 80% screen height) that fills as the level's terrain/scenery meshes build over several frames. Fade-out 1.0 s.
+- Loading screen used when entering: an **orange (1.0,0.75,0.2)** background with a **progress bar** (light-blue (0.5,0.75,1.0), 80% width × 60 tall, anchored left, near 80% screen height). Building a level of colored rectangles is cheap, so the bar fills quickly; keep it as the brief entry transition. Fade-out 1.0 s.
 
 **Pause Menu** (overlay on the Level Scene, not a separate scene)
 - A full-screen semi-transparent grey (0.4,0.4,0.4,0.6) overlay.
@@ -373,7 +379,7 @@ class LevelBasic extends Level {
 }
 ```
 
-A level contains: **dimensions** (the world rectangle, bottom-left origin), **start & goal** points (auto-creating the markers + camera), a sequence of **element placements** (§7), an optional uppercase **display name**, and an optional **scenery build** step (decorative metaballs/trees/grass — §12).
+A level contains: **dimensions** (the world rectangle, bottom-left origin), **start & goal** points (auto-creating the markers + camera), a sequence of **element placements** (§7), and an optional uppercase **display name**. (The original's later shader version added editor-authored decorative scenery/metaball data per level; that is **not** part of this rebuild — see §12.)
 
 **Porting requirement:** the rebuild must consume this **old, id-less authoring API** exactly (it is the real content of all level files), translating each level's Squirrel constructor into an equivalent in the rebuild's language while preserving every coordinate, size, angle, timing, and call order. (The committed original `Level.nut`/editor were mid-migration to a newer id-based API the level files were never converted to — ignore that newer API; the id-less form is ground truth. Internal element ids, where needed, are generated by the engine.) See §14.4 for the porting approach.
 
@@ -398,87 +404,66 @@ Every shipping level must have an uppercase display name (the original asserts t
 
 ## 12. Visual Style & Rendering
 
+> **This rebuild reproduces the original's pre-shader rendering.** Early in development burj drew everything with simple, solid-colored shapes (filled rectangles and a couple of filled circles). A later, ultimately abandoned experiment replaced those shapes with GLSL shaders — organic "metaball" terrain skinned with fruit photographs, a per-pixel-lit cat, and shader-based sky/parallax/trees/grass. **None of that shader work is part of this rebuild.** All graphics work exactly as they did *before* shaders were added: solid colors, no textures, no lighting, no metaballs, no scenery. The shader version is explicitly out of scope (§16).
+
 ### 12.1 Overall art direction
 
-Burj's signature look is **organic, blobby terrain that appears to be "made of fruit."** Nothing is drawn as a hard rectangle. Terrain (bricks, walls, lava, sticky surfaces) is rendered as **metaball blob fields** baked into an **elevation (height) map**, then **lit per-pixel** with a normal derived from that height map, then **skinned with photographic fruit textures**. The player cat shares the soft blobby aesthetic via its own jelly shader. UI is retro pixel-font text over solid/gradient backdrops. Mood is soft, rounded, slightly surreal.
+Clean, minimal, flat. Every game object is a **solid-colored filled shape**:
+- The **cat** and all **terrain/hazards** (bricks of every type, walls, bullets, thwomps, jumpers, skewers, moving/circling platforms, the wings power-up) are **filled rectangles** in their type color.
+- The **start and goal markers** are small **filled circles** over a dark body.
+- The **cannon** and **gun** add a rotating/aiming **colored indicator rectangle**.
+- **Water** is a translucent filled rectangle.
+- The playfield sits on a **solid background color** (the level background, near-black dark green (0.0, 0.1, 0.0)). **There is no sky, gradient sky, parallax, trees, grass, or other scenery** — those were all introduced together with the shaders and are removed here.
+- **UI** is retro **pixel-font** text over solid (and, for the menus, simple gradient) backdrops. The menu gradient backdrops are ordinary multi-stop gradient fills — not shaders — and are retained.
+
+Mood: crisp, readable, arcade-simple. The distinctiveness comes from the bold flat colors and the pixel font, not from textures or lighting.
 
 **Draw ordering** is CPU-determined (not depth-buffered): the scene graph is walked depth-first with children sorted by an integer z-index per parent; a separate signed "global z" splits into negative / zero / positive buckets (negative and positive are stable-sorted by global-z, the zero bucket preserves traversal order). Default blending is standard source-over alpha. Reproduce this ordering so overlapping elements stack identically.
 
-**Level layer z-order (bottom→top):** backdrop (10), rendered terrain layer (20), elements (30), cursor/cat (40), start marker (50), goal marker (60), zones (70), foreground scenery (80), pause menu (90). Terrain scenery sub-layers render in the order: background-scenery → lava → sticky → normal → foreground-scenery.
+**Level layer z-order (bottom→top):** backdrop (10), elements/terrain (30), cursor/cat (40), start marker (50), goal marker (60), zones (70), pause menu (90). (The shader version inserted a composited "terrain layer" at 20 and "foreground scenery" at 80; neither exists here.)
 
-### 12.2 The metaball terrain pipeline (two passes)
+### 12.2 How each object is drawn
 
-For each **40 × 40** terrain grid cell:
+- **Bricks (all types):** a filled rectangle of the brick's width × height in its color (Brick green, Deadly red, Sticky grey, Bouncy purple, Springy orange — see §12.4). No outline, texture, or shading.
+- **The cat:** a 10 × 10 filled rectangle, anchored bottom-center, green normally / cyan with wings, that squashes & stretches via vertical scale and dims to half opacity while in a cannon, and flips vertically when stuck to a ceiling (§5).
+- **Start / goal markers:** a small filled circle indicator (a regular polygon with a modest side count is fine) over a dark (0.1, 0.1, 0.1) body — goal near-white green (0.9, 1.0, 0.9), start dark green (0.0, 0.3, 0.0).
+- **Cannon:** dark-green body + a yellow barrel rectangle with an orange tip, rotated to the aim angle.
+- **Gun:** yellow body + a small red-orange aim rectangle along its fixed angle.
+- **Water zone:** a translucent light-blue (0.5, 0.8, 1.0, 0.4) filled rectangle.
+- **Bullets:** small red (deadly) filled rectangles.
 
-1. **Elevation pass** (a "metaball distance" fragment shader rendered to an offscreen texture): the cell's metaball positions/sizes are provided as inputs; the shader sums radial falloff fields (effective radius = size × **1.8**, falloff `pow(max(1 − (d/r)², 0), 5.0)`), thresholds visibility at **0.15**, and outputs a height value (packed into RGB) with **antialiased** soft edges (smoothstep over [0.0, 0.05]).
-2. **Lighting pass** (a "brick lighting" fragment shader): samples the elevation map, derives a surface normal from neighbor-pixel height differences (finite-difference, strength ~0.006), computes a single directional light dot-product, multiplies by the tiled **fruit texture**, applies a gamma/tone curve, and composites into the level-sized terrain buffer. The composited buffer is drawn as one large image.
+That is the entire rendering vocabulary: filled rectangles, a few filled circles, solid color fills, and per-object transforms (translation, rotation for cannon/gun barrels, vertical scale for the cat). No images, no shaders, no meshes.
 
-**Default lighting:** ambient (0.02,0.02,0.02) (near-black, high contrast), white light, light direction (0, 0.5, 1) (slightly up, mostly toward the viewer), gamma 0.46, image texture scale 2.0, fruit texture wrapped (tiled).
+### 12.3 Fonts & text
 
-**Metaball types → fruit skins:**
-| Type | Fruit texture | (editor indicator color) |
-|---|---|---|
-| NORMAL | orange-flesh image | (0.2,0.4,0.85) blue |
-| LAVA | tomato-flesh image | (0.95,0.6,0.55) salmon |
-| STICKY | kiwi-skin image | (0.43,0.42,0.38) grey |
+- The only font is **SF Pixelate** (`sfpixelate.ttf`, present in the original's resources), used at size 20, **uppercase letters + digits + limited punctuation only** (glyph set `" .0123456789+-ABCDEFGHIJKLMNOPQRSTUVWXYZ;,'?!"`). All UI text is uppercase. Render it crisply (non-smoothed) to preserve the pixel look. Reuse the original `sfpixelate.ttf` asset. (Text rendering is not a shader and is unaffected by the no-shader rule.)
 
-Metaballs are scattered over each brick rectangle using **Halton low-discrepancy sequences** (one per axis) for even, non-gridded coverage (density ~1.5, radius jittered ×[0.8, 1.2]). In the original this scatter was generated by the editor and serialized; in the rebuild the same scatter can be generated procedurally from each brick's rectangle at load time using the Halton approach so terrain looks equivalent.
-
-### 12.3 The cat (player) shader
-
-The cat is a **3 × 3-vertex (9 vertices → 8 triangles) mesh** drawn with a dedicated "cat body" fragment shader, not a metaball. Its look:
-- **Soft circular alpha:** `alpha = smoothstep(0.5, 0.45, distanceFromCenter)` — the square mesh renders as a soft round blob.
-- **Iridescent internal gradient with a 16-spoke shine ripple:** `brightness = sin(16 × angle) × clamp(distFromCenter × 4 − 0.125, 0, 2)`, then
-  - `r = mix(0.53, 0.95, y) × (1 + 0.03 × brightness)`
-  - `g = mix(0.35, 0.9, clamp(y×2 − 1, 0, 1)) × (1 + 0.10 × brightness)`
-  - `b = mix(0.9, 0.2, x) × (1 + 0.07 × brightness)`
-  — bottom-left reads blue/purple, top reads warm cream; overall a multicolored jelly.
-- **Compression warp:** a `compression` input blends squared/sine warps to fleshily squash the body on land/jump/bounce (impact-scaled, clamped to ±2).
-- **Jelly wobble:** the inner vertices drift toward fresh random targets every 0.34–1.36 s (max displacement 0.0625), with volume-preserving stretch.
-- Final color is the shader color × the per-vertex/tint color (white normally, pale cyan (0.7,1.0,1.0) with wings, half-opacity when engulfed).
-
-Because Flutter supports custom **fragment** shaders but not custom vertex shaders, the per-vertex animation (wobble, squash, trunk sway, neighbor-UV precompute) must be computed CPU-side in the mesh geometry and passed via `drawVertices` (positions + UVs + per-vertex colors), with the fragment logic ported to fragment programs. See §14.3.
-
-### 12.4 Sky & background
-
-- **Flat gradient sky:** a vertical gradient, default top (0.9,0.94,1.0) (pale blue) → bottom (0.4,0.45,0.5) (slate); rendered fixed to the screen (parallax rate 0).
-- **Textured/cloud sky (optional shader):** a vertical gradient plus perspective-projected drifting clouds (cloud mask from a texture's red channel; clouds slowly drift and recede toward a horizon). Default top cyan, bottom blue, white clouds.
-- **Parallax:** background and foreground hold ordered parallax layers. A layer's offset is `(parallaxRate − 1) × cameraOffset`, so rate 1.0 = locked to the world and rate 0.0 = locked to the screen (infinitely far). Foreground layers draw above the playfield.
-- Note: shipping levels mostly leave backgrounds at defaults (sky/parallax content was editor-authored data); reproduce the defaults and the parallax mechanism.
-
-### 12.5 Scenery: grass, trees, plants
-
-- **Grass:** a fragment shader procedurally generates ~20 blades across with jittered heights as an elevation map (then lit), skinned with a grape-leaf texture (texture scale 1.5, layer opacity 0.9), drawn in the foreground.
-- **Simple tree trunk:** a shader makes a rounded vertical column (bulging center), skinned with a coconut-skin texture, tapering top/bottom.
-- **"Nutty" trees (animated):** a swaying trunk (top vertices sway sinusoidally) + a dome/sphere-shaped foliage canopy (its own shader), skinned with durian-skin (trunk) and tomato-leaf (foliage). **Wind sway:** a sine drives trunk rotation (±3°), foliage horizontal scale (±0.04) and X offset (±4 points), with per-tree variety (trunk W 10–15, H 50–90, skew 2–5, sway period 5–7.5 s, foliage W 30–60, H 30–40) seeded by a Halton sequence.
-
-### 12.6 Fonts & text
-
-- The only font is **SF Pixelate** (`sfpixelate.ttf`, present in the original's resources), used at size 20, **uppercase letters + digits + limited punctuation only** (glyph set `" .0123456789+-ABCDEFGHIJKLMNOPQRSTUVWXYZ;,'?!"`). All UI text is uppercase. The original bakes a glyph atlas at load; the rebuild can simply use the TTF directly with crisp (non-smoothed) rendering to preserve the pixel look. Reuse the original `sfpixelate.ttf` asset.
-
-### 12.7 Color palette quick reference
+### 12.4 Color palette quick reference
 
 | Element | Color |
 |---|---|
-| Cat normal tint | (1,1,1,1) white |
-| Cat wings tint | (0.7,1.0,1.0,1) pale cyan |
-| Title backdrop (if used) | (0.30,0.10,0.05,1) dark maroon |
-| Sky top / bottom (default) | (0.9,0.94,1.0) / (0.4,0.45,0.5) |
-| Ambient light / light dir / gamma | (0.02,0.02,0.02) / (0,0.5,1) / 0.46 |
-| Brick base (green) | (0.25,0.45,0.25,1) |
-| Brick deadly (red) | (0.8,0,0) |
-| Brick sticky (grey) | (0.2,0.2,0.2) |
-| Brick bouncy (purple) | (0.35,0.25,0.45) |
-| Brick springy (orange) | (0.85,0.45,0.25) |
-| Wings power-up (blue) | (0,0.5,1) |
-| Level world background | (0.0,0.1,0.0) |
+| Cat normal | (0.3, 1.0, 0.3) green |
+| Cat with wings | (0.0, 0.8, 1.0) cyan |
+| Brick (green) | (0.25, 0.45, 0.25) |
+| Brick deadly (red) | (0.8, 0, 0) |
+| Brick sticky (grey) | (0.2, 0.2, 0.2) |
+| Brick bouncy (purple) | (0.35, 0.25, 0.45) |
+| Brick springy (orange) | (0.85, 0.45, 0.25) |
+| Wings power-up (blue) | (0.0, 0.5, 1.0) |
+| Water zone (translucent) | (0.5, 0.8, 1.0, 0.4) |
+| Goal marker body / circle | (0.1, 0.1, 0.1) / (0.9, 1.0, 0.9) |
+| Start marker body / circle | (0.1, 0.1, 0.1) / (0.0, 0.3, 0.0) |
+| Cannon body / barrel / tip | (0.1, 0.3, 0.1) / (1.0, 1.0, 0.0) / (1.0, 0.5, 0.0) |
+| Gun body / aim indicator | (1.0, 1.0, 0.0) / (1.0, 0.2, 0.0) |
+| Level world background | (0.0, 0.1, 0.0) |
 | Main-menu / level-select gradients | see §11.2 |
-| Loading: title peach / menu white / level orange bg + light-blue bar | (1,0.9,0.75) / white / (1,0.75,0.2) + (0.5,0.75,1) |
-| Pause overlay / buttons | (0.4,0.4,0.4,0.6) / (0.25,0.25,0.25) |
+| Loading: menu white / level orange bg + light-blue bar | white / (1, 0.75, 0.2) + (0.5, 0.75, 1) |
+| Pause overlay / buttons | (0.4, 0.4, 0.4, 0.6) / (0.25, 0.25, 0.25) |
 
-### 12.8 Art assets — the missing fruit textures (action required)
+### 12.5 Assets
 
-The original references these fruit textures, but **they are not present in the repo** (only an unused `galaga@1x.png` is): `apple_skin`, `orange_filling_a`, `tomato_filling`, `kiwi_skin`, `grape_leaf`, `coconut_skin`, `durian_skin`, `tomato_leaf`. **Per Aaron's decision, the rebuild will source or recreate fruit photo textures** approximating these (cut-fruit flesh / skin photography) so the "made of fruit" look matches as closely as possible. These should be seamless-tileable (they are sampled with wrap/repeat). The `sfpixelate.ttf` font and the `.wav` sound files **are** present and should be reused as-is. (`galaga@1x.png` is unused and can be ignored.) The `@1x` suffix is the original's density convention; in Flutter use the standard asset-resolution mechanism instead.
+- **Reuse from the original (present in the repo):** `sfpixelate.ttf` and all `.wav` files.
+- **No image textures are needed** — there are no sprites or textures in the pre-shader rendering. (The original's shader version referenced fruit-photo textures; those were never in the repo and are **not needed here**. The unused `galaga@1x.png` can be ignored.)
 
 ---
 
@@ -520,32 +505,32 @@ Preload all of these at startup (the original preloads 12 of the 14). Sounds mus
 - **Theming:** `theme_tailor` / `theme_tailor_annotation` (latest stable) for the (small) themed UI surface — the menus and pixel-font text styles.
 - **Local persistence (if/when added):** `shared_preferences` — but note the original persists nothing, so this is unused in v1 (reserved for optional future settings like a mute toggle).
 - **Audio:** `flutter_soloud` (3.5.4) for low-latency overlapping one-shot sound effects.
-- **Rendering:** Flutter's `CustomPainter` / `Canvas` with `drawVertices` for meshes, and `FragmentProgram` for the GLSL fragment shaders (see §14.3). Real-time updates are driven by a `Ticker` (see §14.2).
-- **No Squirrel runtime, no Box2D, no OpenGL host.** The original's Squirrel scripts and ObjC++/OpenGL engine are the *reference*, not a dependency. All gameplay logic is reimplemented natively in Dart; all rendering is reimplemented with Flutter's canvas + fragment shaders. (Box2D was wrapped by the engine but unused by burj, so it is irrelevant; the cat's custom swept-AABB physics is ported instead.)
-- **Styling:** use Flutter's Material widgets sparingly for window scaffolding only; **do not ship a default Material look** — the game has its own distinct theme (pixel font, custom gradients, the blobby art). The play surface is fully custom-drawn, not Material widgets.
+- **Rendering:** Flutter's `CustomPainter` / `Canvas` with **solid-color fills only** — `drawRect` for the cat/bricks/hazards/water, `drawCircle` (or a small filled polygon `Path`) for the markers — plus per-object transforms (translate, rotate for cannon/gun barrels, vertical scale for the cat). **No `FragmentProgram`, no GLSL shaders, no `drawVertices` meshes, no images/textures.** Real-time updates are driven by a `Ticker` (see §14.2).
+- **No Squirrel runtime, no Box2D, no OpenGL host, no shaders.** The original's Squirrel scripts and ObjC++/OpenGL engine are the *reference*, not a dependency. All gameplay logic is reimplemented natively in Dart; all rendering is reimplemented with Flutter's canvas as plain solid-color shapes (matching the original's pre-shader rendering). (Box2D was wrapped by the engine but unused by burj, so it is irrelevant; the cat's custom swept-AABB physics is ported instead.)
+- **Styling:** use Flutter's Material widgets sparingly for window scaffolding only; **do not ship a default Material look** — the game has its own distinct theme (pixel font, flat solid-color shapes, simple gradient menu backdrops). The play surface is fully custom-drawn, not Material widgets.
 
 ### 14.2 Game loop & timing
 
 A single `Ticker` drives a **variable-timestep** loop: each tick computes the real elapsed delta, clamps it to **0.25 s**, and runs update → render (render reads current state). Large deltas are subdivided (up to ÷10) for stable physics. This mirrors the original's update model (variable timestep with a large-spike guard; no fixed-step accumulator). Keeping this model matters because the camera lag and some timings are framerate-sensitive in the original.
 
-### 14.3 Rendering & shader strategy
+### 14.3 Rendering strategy (no shaders)
 
-- **Fragment shaders:** port each original GLSL fragment shader (cat body, metaball-distance/elevation, brick lighting, textured sky, grass, tree trunk, animated foliage) to Flutter's fragment-shader format (GLSL `.frag` declared in `pubspec.yaml`, loaded via `FragmentProgram`, applied via `Paint.shader`). Keep the math identical.
-- **Vertex animation:** Flutter has no custom vertex shaders, so anything the original did in a vertex shader (the cat's 3×3 wobble, the swaying tree trunk's top vertices, the brick-lighting neighbor-UV precompute) must be computed on the CPU in Dart and supplied through `drawVertices` (positions/UVs/colors) — the elevation/lighting fragment passes then run as fragment programs.
-- **Two-pass metaball terrain:** render the elevation pass to an offscreen `ui.Image` (record a picture that draws the metaball-distance shader, rasterize to an image), then feed that image as a sampler to the lighting pass. Cache the composited terrain image per level (rebuilt over several frames to drive the loading progress bar, as the original does).
+- **Solid shapes only:** draw each object with a single `Paint` (solid color, source-over alpha) — `drawRect` for the cat, bricks, hazards, water, and bullets; `drawCircle` or a small filled `Path` for the start/goal marker circles; a rotated rectangle for cannon/gun aim indicators. This mirrors the original's pre-shader rendering (filled `VXRectangle`/`VXCircle` shapes). There are **no** fragment programs, GLSL assets, `drawVertices` meshes, offscreen render passes, textures, or lighting.
+- **Per-object transforms:** translation for placement, rotation for the cannon/gun barrels, and a vertical scale for the cat's squash/stretch and ceiling flip. These are ordinary canvas transforms.
+- **Background:** fill the level background with a solid color; there is no sky/parallax/scenery to render.
 - **Coordinate mapping:** all drawing happens in the game's bottom-left/Y-up/320×480 space; a single transform converts to Flutter's top-left/Y-down canvas. The same inverse transform converts pointer events to game space (§2.3). These must be the exact inverse of each other.
 - **Draw order:** reproduce the original's scene-graph + z-bucket ordering (§12.1).
 
 ### 14.4 Level porting
 
-The 49 shipping levels are translated from their Squirrel constructors into equivalent Dart level definitions that call the **same id-less authoring API** (§7, §11.4) with **identical coordinates, sizes, angles, timings, and call order**. The cleanest approach is a faithful 1:1 transliteration of each level's constructor (the calls are simple `add*` sequences). Preserve each level's `width`/`height`/start/goal/name. The element-authoring API, base level behavior, movement descriptors, and scenery hooks form the small "engine" the levels run on.
+The 49 shipping levels are translated from their Squirrel constructors into equivalent Dart level definitions that call the **same id-less authoring API** (§7, §11.4) with **identical coordinates, sizes, angles, timings, and call order**. The cleanest approach is a faithful 1:1 transliteration of each level's constructor (the calls are simple `add*` sequences). Preserve each level's `width`/`height`/start/goal/name. The element-authoring API, base level behavior, and movement descriptors form the small "engine" the levels run on.
 
 ### 14.5 Suggested module structure (guidance, not prescriptive)
 
 - **core/coordinate space & transform**, **game loop/ticker**.
 - **engine:** entity/element base, the element catalog (§7), the swept-AABB collision detector, physics zones, camera, movement descriptors, level base + authoring API.
 - **levels:** the 49 ported level definitions + world/collection grouping.
-- **render:** custom painters, the fragment-shader wrappers, the metaball terrain builder, scenery/sky/parallax, the cat renderer, the font/text rendering.
+- **render:** custom painters that draw the solid-color shapes (cat, bricks/hazards, markers, cannon/gun, water), the background fill, and the pixel-font text/labels.
 - **audio:** the SFX manager (preload + play) over `flutter_soloud`.
 - **scenes/UI:** Main Menu, Level Select, Level Scene + Pause overlay, loading screens, buttons — wired with `go_router` + `riverpod`.
 
@@ -568,16 +553,17 @@ These are requirements; several are explicit "do NOT" constraints implied by "pl
 9. **No level locking / no unlock gates** — all worlds and levels are freely selectable.
 10. **No level editor** — it was a dev-only tool behind a debug flag and does not ship.
 11. **No TitleScreen on the boot path** — boot directly to the Main Menu (the title screen is out of scope / future work).
-12. **No default Material styling** — the app must have its own distinct theme (pixel font, custom gradients, blobby art); Material widgets only for window scaffolding.
+12. **No default Material styling** — the app must have its own distinct theme (pixel font, flat color shapes, simple gradient menu backdrops); Material widgets only for window scaffolding.
 13. **No Box2D, no Squirrel runtime, no OpenGL** — reimplement natively in Dart/Flutter; the originals are reference only.
-14. **Reuse original assets where present:** `sfpixelate.ttf` and all `.wav` files. The fruit textures must be sourced/recreated (§12.8).
-15. **No debug-only behaviors shipped:** the original's debug keys (teleport/travel/flip/toggle-wings/move-start/reset) and debug-flag launch modes are not part of the shipping game.
+14. **No shaders, no textures, no metaballs, no lighting, no scenery.** All graphics are solid-colored shapes (filled rectangles + a few filled circles) exactly as the original rendered *before* shaders were added (§12). Do **not** port the original's later GLSL shader rendering, fruit textures, sky/parallax, trees, or grass.
+15. **Reuse original assets where present:** `sfpixelate.ttf` and all `.wav` files. **No image/texture assets are required.**
+16. **No debug-only behaviors shipped:** the original's debug keys (teleport/travel/flip/toggle-wings/move-start/reset) and debug-flag launch modes are not part of the shipping game.
 
 ---
 
 ## 16. Open Questions / Future Work (out of scope for this version)
 
-- **Fruit textures sourcing:** the specific images will be sourced/recreated (Aaron's decision). Final selection/look is a creative task to finalize during the build; the spec fixes only *which fruit maps to which surface type* (§12.2/§12.8).
+- **The shader-based art version:** the original later replaced the colored shapes with GLSL shaders (organic "metaball" terrain skinned with fruit textures, a per-pixel-lit jelly cat, shader sky/parallax/trees/grass). This rebuild deliberately uses the **pre-shader** colored-shape rendering. Reviving the shader look (and sourcing the fruit textures it needed) is a possible future direction, explicitly **out of scope** here.
 - **TitleScreen:** present in the original but unused; could be added on the boot path later (dark-maroon backdrop, "BURJ" label, tap to continue). Out of scope now.
 - **The ~200 dormant levels:** could be triaged and added as more worlds later. Out of scope now.
 - **Persistence:** remembering the furthest level, selected world, or a mute toggle (via `shared_preferences`) — not in the original; optional later.
