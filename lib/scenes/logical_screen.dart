@@ -13,11 +13,20 @@ class LogicalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Fill the whole window with black, then scale the 320x480 play area as
+    // large as fits while preserving its 2:3 aspect, centered. SizedBox.expand
+    // gives the FittedBox tight (window-sized) constraints so it actually grows
+    // to fill — under loose constraints a FittedBox collapses to its child's
+    // natural size and never scales up. BoxFit.contain + center alignment yields
+    // black bars on the short axis. The FittedBox transform also drives
+    // hit-testing, so pointer events arrive in the child's 320x480 space and the
+    // existing input mapping stays exact.
     return ColoredBox(
       color: background ?? const Color(0xFF000000),
-      child: Center(
+      child: SizedBox.expand(
         child: FittedBox(
           fit: BoxFit.contain,
+          alignment: Alignment.center,
           child: SizedBox(
             width: GameSpace.width,
             height: GameSpace.height,
