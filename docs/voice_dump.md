@@ -1,0 +1,9 @@
+So I have two repositories pasted into the current directory.  One is called `VeloxEngine`.  This is a 2D Game Engine built in C++ with a language called Squirrel as the scripting language.  I built this engine many years ago to build simple 2D games.
+
+The other repo in the current directory is called `burj`.  `burj` is a simple game I wrote to test out `VeloxEngine`.  `VeloxEngine` usually ran inside a macOS app called Thorax or a different iOS host.  I haven't included the code for either of those, but they basically provided OpenGL views in which VeloxEngine ran, interfaced with the OS, did other things that were tied to the particular OS on which they were running.  `burj` ran inside `VeloxEngine`.
+
+What I'd like you to do is research the Squirrel language and make sure you udnerstand everything about it and about how it ran at the time VeloxEngine was written.
+
+Then I'd like you to study the code for `VeloxEngine` and `burj` meticulously and make sure you understand exactly how they worked and interfaced with each other.  Be sure that you understand EVERYTHING about their functionality before proceeding so that you could rebuild both the engine and the game from scratch.
+
+Once you have a completely clear picture and exhaustive understanding of the code, proceed to write a modern version of `burj` as a macOS app.  The app should run and perform EXACTLY as the original did.  The window should have roughly the dimensions of a typical iPhone screen.  The sound effects should play exactly as in the original as well.  Double check that coordinate systems display EXACTLY as they did originally, and all touch events will be mapped to the correct place, just as in the original.  Start by writing the spec for this entire modern version of `burj`.
